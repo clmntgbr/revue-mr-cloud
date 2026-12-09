@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Télécharge l'archive des artefacts d'un job GitLab (BigOne). Le jeton sert à GitLab
+# seulement : la redirection vers le stockage est suivie sans lui.
+# Usage : outils/artefact <projet encodé> <id du job> <fichier.zip>
+#   outils/artefact nanotera%2Fbigone%2Fonepac 790167 /tmp/build.zip
+set -u
+projet="${1:-}"; job="${2:-}"; sortie="${3:-}"
+[ -n "$projet" ] && [ -n "$job" ] && [ -n "$sortie" ] || { echo "Usage : outils/artefact <projet encodé> <job> <fichier.zip>" >&2; exit 64; }
+url="${GITLAB_URL:-https://gitlab.bigone.one}/api/v4/projects/${projet}/jobs/${job}/artifacts"
+code=$(curl -s -o "$sortie" -w '%{http_code}' -H "PRIVATE-TOKEN: ${GITLAB_TOKEN:-}" "$url")
+case "$code" in
+  200) ;;
+  301|302|303|307)
+    loc=$(curl -s -o /dev/null -w '%{redirect_url}' -H "PRIVATE-TOKEN: ${GITLAB_TOKEN:-}" "$url")
+    curl -sf -o "$sortie" "$loc" || { echo "Téléchargement refusé par le stockage" >&2; exit 1; } ;;
+  *) echo "GitLab a répondu $code pour les artefacts du job $job" >&2; rm -f "$sortie"; exit 1 ;;
+esac
+echo "Artefacts du job $job : $sortie ($(wc -c < "$sortie") octets)"

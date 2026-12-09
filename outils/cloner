@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Clone en lecture une branche d'un dépôt GitLab (BigOne) ou Bitbucket (DOSI), sans écrire le jeton
+# dans la commande, dans l'URL enregistrée ni dans la sortie.
+# Usage : outils/cloner gitlab <chemin du projet> <branche> <dossier>
+#         outils/cloner bitbucket <dépôt elpev-dev> <branche> <dossier>
+set -u
+forge="${1:-}"; depot="${2:-}"; branche="${3:-}"; dossier="${4:-}"
+[ -n "$forge" ] && [ -n "$depot" ] && [ -n "$branche" ] && [ -n "$dossier" ] || { echo "Usage : outils/cloner gitlab|bitbucket <dépôt> <branche> <dossier>" >&2; exit 64; }
+entete() { printf 'Authorization: Basic %s' "$(printf '%s:%s' "$1" "$2" | base64 -w0)"; }
+essai() { git -c http.extraHeader="$(entete "$1" "$2")" clone --quiet --depth 50 --branch "$branche" "$url" "$dossier" 2>&1 | grep -v -i 'authorization' ; return "${PIPESTATUS[0]}"; }
+case "$forge" in
+  gitlab) url="${GITLAB_URL:-https://gitlab.bigone.one}/${depot}.git"
+    essai oauth2 "${GITLAB_TOKEN:-}" ;;
+  bitbucket) url="https://bitbucket.org/elpev-dev/${depot}.git"
+    essai x-bitbucket-api-token-auth "${BITBUCKET_TOKEN:-}" || { rm -rf "$dossier"; essai "${ATLASSIAN_EMAIL:-}" "${BITBUCKET_TOKEN:-}"; } ;;
+  *) echo "Forge inconnue : $forge" >&2; exit 64 ;;
+esac
+code=$?
+[ $code -eq 0 ] && echo "Cloné : $forge $depot ($branche) dans $dossier, commit $(git -C "$dossier" rev-parse --short HEAD)" || echo "Échec du clonage de $forge $depot ($branche), code $code" >&2
+exit $code

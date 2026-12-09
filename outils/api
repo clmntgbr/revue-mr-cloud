@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Lecture seule des API de Nanotera, avec les identifiants de l'environnement.
+# Usage : outils/api gitlab|bitbucket|jira <chemin>   (requête GET seulement)
+#   outils/api gitlab "/projects/nanotera%2Fbigone%2Fonepac/merge_requests/4604"
+#   outils/api bitbucket "/repositories/elpev-dev/<dépôt>/pullrequests/<id>/diff"
+#   outils/api jira "/issue/BG-8331?fields=summary,description,status"
+# Les jetons ne s'affichent jamais. Sans variable, la requête part sans en-tête :
+# le proxy d'Anthropic ajoute alors le secret réseau de l'environnement s'il existe.
+set -u
+cible="${1:-}"; chemin="${2:-}"
+[ -n "$cible" ] && [ -n "$chemin" ] || { echo "Usage : outils/api gitlab|bitbucket|jira <chemin>" >&2; exit 64; }
+case "$cible" in
+  gitlab)
+    url="${GITLAB_URL:-https://gitlab.bigone.one}/api/v4${chemin}"
+    if [ -n "${GITLAB_TOKEN:-}" ]; then exec curl -sfL -H "PRIVATE-TOKEN: ${GITLAB_TOKEN}" "$url"; fi ;;
+  bitbucket)
+    url="https://api.bitbucket.org/2.0${chemin}"
+    if [ -n "${BITBUCKET_TOKEN:-}" ]; then exec curl -sfL -u "${ATLASSIAN_EMAIL}:${BITBUCKET_TOKEN}" "$url"; fi ;;
+  jira)
+    url="${ATLASSIAN_URL:-https://elpev.atlassian.net}/rest/api/3${chemin}"
+    if [ -n "${ATLASSIAN_TOKEN:-}" ]; then exec curl -sfL -u "${ATLASSIAN_EMAIL}:${ATLASSIAN_TOKEN}" "$url"; fi ;;
+  *) echo "Cible inconnue : $cible (gitlab, bitbucket ou jira)" >&2; exit 64 ;;
+esac
+exec curl -sfL "$url"
